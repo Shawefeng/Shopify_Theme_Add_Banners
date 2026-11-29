@@ -423,41 +423,24 @@ class ShopifyClient:
         if errs:
             raise RuntimeError(f"metafieldsSet userErrors: {errs}")
 
-    def get_metafield_ids(self, product_id: str, namespace: str, keys: List[str]) -> Dict[str, Optional[str]]:
-        q = """
-        query($id: ID!, $idents: [HasMetafieldsIdentifier!]!) {
-          product(id: $id) {
-            metafields(identifiers: $idents) {
-              id
-              key
-              namespace
-            }
-          }
-        }
-        """
-        idents = [{"namespace": namespace, "key": k} for k in keys]
-        data = self.graphql(q, {"id": product_id, "idents": idents})
-        mfs = (data.get("data", {}).get("product") or {}).get("metafields", []) or []
-
-        out = {k: None for k in keys}
-        for mf in mfs:
-            if mf and mf.get("key") in out:
-                out[mf["key"]] = mf.get("id")
-        return out
-
-    def metafield_delete(self, metafield_id: str) -> None:
+    def metafields_delete(self, owner_id: str, namespace: str, keys: List[str]) -> int:
+        """Delete only the requested owner/namespace/keys and count existing fields."""
+        if not keys:
+            return 0
         m = """
-        mutation($id: ID!) {
-          metafieldDelete(input: {id: $id}) {
-            deletedId
+        mutation($metafields: [MetafieldIdentifierInput!]!) {
+          metafieldsDelete(metafields: $metafields) {
+            deletedMetafields { ownerId namespace key }
             userErrors { field message }
           }
         }
         """
-        data = self.graphql(m, {"id": metafield_id})
-        errs = data["data"]["metafieldDelete"]["userErrors"]
-        if errs:
-            raise RuntimeError(f"metafieldDelete userErrors: {errs}")
+        identifiers = [{"ownerId": owner_id, "namespace": namespace, "key": key} for key in keys]
+        data = self.graphql(m, {"metafields": identifiers})
+        result = data["data"]["metafieldsDelete"]
+        if result["userErrors"]:
+            raise RuntimeError(f"metafieldsDelete userErrors: {result['userErrors']}")
+        return sum(metafield is not None for metafield in result["deletedMetafields"])
 
 
 def build_date_metafield(owner_id: str, namespace: str, key: str, d: date) -> dict:
@@ -602,12 +585,7 @@ def main():
 
                 if keys_to_delete:
                     try:
-                        id_map = shop.get_metafield_ids(pid, Config.MF_NAMESPACE, keys_to_delete)
-                        for k in keys_to_delete:
-                            mf_id = id_map.get(k)
-                            if mf_id:
-                                shop.metafield_delete(mf_id)
-                                deleted_metafields += 1
+                        deleted_metafields += shop.metafields_delete(pid, Config.MF_NAMESPACE, keys_to_delete)
                     except Exception as e:
                         print(f"    DELETE ERROR {pid}: {e}")
 
