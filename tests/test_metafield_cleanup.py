@@ -89,6 +89,54 @@ class MetafieldCleanupTests(unittest.TestCase):
                         "type": "date", "value": "2026-01-03"}])
                     self.assertIn("Total metafields deleted: 2", output.getvalue())
 
+    def test_main_reports_partial_failure_after_processing_remaining_products(self):
+        config = SimpleNamespace(DB_ONLY=False, SALE_PRE_DAYS=0, PI_PRE_DAYS=0, PI_POST_DAYS=0,
+            DB_NAME="offline", SLEEP_BETWEEN_CALLS=0, MF_NAMESPACE="custom",
+            MF_SALE_START="promo_sale_start_date", MF_SALE_END="promo_sale_end_date",
+            MF_PI_START="promo_pi_start_date", MF_PI_END="promo_pi_end_date")
+        plan = SimpleNamespace(vendor="Example", sale_display_start=None, sale_display_end=None,
+            sale_real_start=None, sale_real_end=None, pi_display_start=date(2026, 1, 1),
+            pi_display_end=date(2026, 1, 6), pi_real_start=date(2026, 1, 3),
+            pi_real_end=None)
+        second_product = "gid://shopify/Product/456"
+        for fail_write, fail_delete, dry_run in ((True, False, False), (False, True, False),
+                                                 (True, True, False), (True, True, True)):
+            with self.subTest(write=fail_write, delete=fail_delete, dry_run=dry_run):
+                config.DRY_RUN = dry_run
+                shop = Mock()
+                shop.find_collection_by_title_exact.return_value = None
+                shop.list_product_ids_by_vendor.return_value = [PRODUCT, second_product]
+                shop.metafields_set.side_effect = (
+                    [RuntimeError("write rejected"), None] if fail_write else [None, None])
+                shop.metafields_delete.side_effect = (
+                    [RuntimeError("delete rejected"), 1] if fail_delete else [1, 1])
+                database = SimpleNamespace(close=Mock())
+                reader = SimpleNamespace(fetch_active_today=Mock(return_value=[object()]))
+                output = io.StringIO()
+                with patch.dict(namespace, Config=config, require_env=Mock(),
+                    DatabaseConnection=lambda: database, RetailPromotionsReader=lambda db: reader,
+                    aggregate_by_vendor=lambda *args: [plan], ShopifyClient=lambda: shop,
+                    datetime=SimpleNamespace(now=lambda: datetime(2026, 1, 4)),
+                    time=SimpleNamespace(sleep=Mock())), contextlib.redirect_stdout(output):
+                    if dry_run:
+                        namespace["main"]()
+                    else:
+                        with self.assertRaisesRegex(RuntimeError,
+                            f"{int(fail_write)} write.*{int(fail_delete)} delet"):
+                            namespace["main"]()
+                database.close.assert_called_once()
+                if dry_run:
+                    shop.metafields_set.assert_not_called()
+                    shop.metafields_delete.assert_not_called()
+                else:
+                    self.assertEqual(shop.metafields_set.call_count, 2)
+                    self.assertEqual(shop.metafields_delete.call_count, 2)
+                    self.assertEqual(
+                        shop.metafields_set.call_args.args[0][0]["ownerId"], second_product)
+                    self.assertEqual(shop.metafields_delete.call_args.args[0], second_product)
+                    self.assertIn(f"Total products updated: {2-int(fail_write)}", output.getvalue())
+                    self.assertIn(f"Total metafields deleted: {2-int(fail_delete)}", output.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

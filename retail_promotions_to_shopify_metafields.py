@@ -504,6 +504,8 @@ def main():
 
     updated_products = 0
     deleted_metafields = 0
+    write_errors = 0
+    delete_errors = 0
 
     for w in vendor_plans:
         vendor = w.vendor
@@ -581,24 +583,33 @@ def main():
                         shop.metafields_set(payload)
                         updated_products += 1
                     except Exception as e:
+                        write_errors += 1
                         print(f"    WRITE ERROR {pid}: {e}")
 
                 if keys_to_delete:
                     try:
                         deleted_metafields += shop.metafields_delete(pid, Config.MF_NAMESPACE, keys_to_delete)
                     except Exception as e:
+                        delete_errors += 1
                         print(f"    DELETE ERROR {pid}: {e}")
 
             time.sleep(Config.SLEEP_BETWEEN_CALLS)
 
         print("")
 
-    print("=== Done ===")
+    print("=== Summary ===")
     if Config.DRY_RUN:
         print("Dry run mode. No changes written.")
     else:
         print(f"Total products updated: {updated_products}")
         print(f"Total metafields deleted: {deleted_metafields}")
+
+    # Finish processing other products, but let schedulers detect a partial failure.
+    if write_errors or delete_errors:
+        raise RuntimeError(
+            f"Shopify sync failed: {write_errors} write error(s), "
+            f"{delete_errors} delete error(s). See the per-product errors above."
+        )
 
 
 if __name__ == "__main__":
