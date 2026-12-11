@@ -42,6 +42,9 @@ Modes:
 DB_ONLY=1 means read SSMS only, no Shopify calls.
 DRY_RUN=1 means print actions only. DRY_RUN=0 means write and delete.
 
+Both mode flags accept `1`/`true`/`yes` or `0`/`false`/`no`, ignoring case and surrounding spaces.
+An explicitly empty or unrecognized value stops startup before database or Shopify access.
+
 Keep Liquid consistent:
 SALE_LEAD_DAYS = SALE_PRE_DAYS
 PI_LEAD_DAYS = PI_PRE_DAYS

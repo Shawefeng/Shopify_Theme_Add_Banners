@@ -42,6 +42,19 @@ Important constraints:
 # =========================
 # Config (ENV)
 # =========================
+def read_bool_env(name: str, default: bool) -> bool:
+    """Reject ambiguous mode values before database or Shopify access."""
+    value = os.getenv(name)
+    if value is None:
+        return default
+    value = value.strip().lower()
+    if value in ("1", "true", "yes"):
+        return True
+    if value in ("0", "false", "no"):
+        return False
+    raise ValueError(f"{name} must be 1/true/yes or 0/false/no.")
+
+
 class Config:
     # Shopify
     SHOPIFY_SHOP = os.getenv("SHOPIFY_SHOP", "").strip()
@@ -61,8 +74,8 @@ class Config:
     PI_POST_DAYS = int(os.getenv("PI_POST_DAYS", "0"))     # Z (only used when PI has no end date)
 
     # Behavior
-    DRY_RUN = os.getenv("DRY_RUN", "1").strip().lower() in ("1", "true", "yes")
-    DB_ONLY = os.getenv("DB_ONLY", "0").strip().lower() in ("1", "true", "yes")
+    DRY_RUN = read_bool_env("DRY_RUN", True)
+    DB_ONLY = read_bool_env("DB_ONLY", False)
     SLEEP_BETWEEN_CALLS = float(os.getenv("SLEEP_BETWEEN_CALLS", "0.12"))
 
     # Metafields
