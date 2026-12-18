@@ -94,7 +94,8 @@ In this file (product-form.liquid), we render that Custom liquid block right abo
           value="1"
           name="quantity"
           type="text"
-          pattern="\d*"
+          pattern="0*[1-9][0-9]*"
+          required
           inputmode="numeric"
           aria-label="{{ 'general.general.quantity' | t }}"
           data-quantity-input
