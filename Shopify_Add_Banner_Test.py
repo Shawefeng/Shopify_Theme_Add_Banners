@@ -50,7 +50,7 @@ def parse_mm_dd(s: str, default_year: Optional[int] = None) -> str:
       "2.5"  -> Feb 5
       "2/5"  -> Feb 5
       "02-05" -> Feb 5
-      "2026-02-05" -> kept as is
+      "2026-02-05" -> validated and kept as ISO
     Returns ISO date string: YYYY-MM-DD
     """
     s = (s or "").strip()
@@ -59,7 +59,7 @@ def parse_mm_dd(s: str, default_year: Optional[int] = None) -> str:
 
     # already ISO
     if len(s) == 10 and s[4] == "-" and s[7] == "-":
-        return s
+        return date.fromisoformat(s).isoformat()
 
     year = default_year or datetime.now().year
     for sep in [".", "/", "-"]:
